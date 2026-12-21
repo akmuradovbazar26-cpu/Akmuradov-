@@ -1,0 +1,53 @@
+#define _XOPEN_SOURCE 700
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define P(call) do { \
+    int e = (call); \
+    if (e) { \
+        fprintf(stderr, "%s: %s\n", #call, strerror(e)); \
+        exit(EXIT_FAILURE); \
+    } \
+} while (0)
+
+static pthread_mutex_t yazici = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t tarayici = PTHREAD_MUTEX_INITIALIZER;
+
+static void *isci(void *arg) {
+    int id = *(int *)arg;
+
+    // Ortak kilit sirasi: once yazici, sonra tarayici (deadlock onleme)
+    P(pthread_mutex_lock(&yazici));
+    printf("Calisan %d: yazici alindi\n", id);
+
+    P(pthread_mutex_lock(&tarayici));
+    printf("Calisan %d: tarayici alindi, kritik islem yapiliyor\n", id);
+
+    P(pthread_mutex_unlock(&tarayici));
+    P(pthread_mutex_unlock(&yazici));
+
+    return NULL;
+}
+
+int main(void) {
+    pthread_t t[2];
+    int id[2] = {1, 2};
+
+    setvbuf(stdout, NULL, _IONBF, 0);
+
+    for (int i = 0; i < 2; ++i) {
+        P(pthread_create(&t[i], NULL, isci, &id[i]));
+    }
+    for (int i = 0; i < 2; ++i) {
+        P(pthread_join(t[i], NULL));
+    }
+
+    puts("Iki calisan da tamamlandi.");
+
+    P(pthread_mutex_destroy(&yazici));
+    P(pthread_mutex_destroy(&tarayici));
+
+    return 0;
+}
